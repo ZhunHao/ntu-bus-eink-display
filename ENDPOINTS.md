@@ -345,7 +345,7 @@ Every response below came back with HTTP 200 on 2026-11-13, so the status code s
 | Stale `apiVersion` | `"versionInfo":{"hasModuleVersionChanged":false,"hasApiVersionChanged":true},"data":{}` |
 | Wrong `viewName` | `"data":{}` plus `"exception":{"name":"ServerException","specificType":"System.InvalidOperationException","message":"No role validation found"}` |
 
-Not yet checked: whether a route that isn't running that day (Green at a weekend, Brown on a weekday) answers `"-"` or `""`.
+A route that isn't running that day also answers `"-"`: checked on Wednesday 2026-12-30 with every stop on Brown and Grey. So the board treats `""` as an error and shows "no data".
 
 Each action's current `apiVersion` is in the module's `<Module>.controller.js`, written as
 `"screenservices/<path>", "<apiVersion>"`. `ntu-bus --probe` prints the built-in and live values and the raw
