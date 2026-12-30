@@ -46,7 +46,7 @@ impl NtuOmnibus {
     // apiVersion hashes from ENDPOINTS.md (3.7 and 3.8). When NTU redeploys and these go
     // stale, fresh ones are read from the app's live JavaScript (see find_api_version).
     const FMS: (&'static str, &'static str) =
-        ("/screenservices/CampusShuttle_MUI/ActionGetETAAndNextETA_FMS", "2vqnARteBS8UFZvhYCydcw");
+        ("/screenservices/CampusShuttle_MUI/ActionGetETAAndNextETA_FMS", "LOBXJhPb00ts7zoWLAKnmA");
     const LTA: (&'static str, &'static str) =
         ("/screenservices/CampusShuttle_MUI/ActionGetETAAndNextETA_LTA", "NBbTcPPSIJ15dc3NGRGWtA");
     // ENDPOINTS.md 3.4: a route's stops in order
@@ -163,9 +163,15 @@ impl NtuOmnibus {
         Err(format!("NTU: {path} is no longer in the app; it was renamed or removed (see ENDPOINTS.md)").into())
     }
 
+    /// NTU's answer for a campus shuttle. NTU ignores an input it doesn't know and answers as if
+    /// the stop were unknown (blank ETAs), so a renamed input looks like "no bus", not an error.
+    fn shuttle_raw(&mut self, stop: &str, route: &str) -> Result<Value> {
+        self.post(Self::FMS, json!({"BusStopCodeVal": stop, "RouteCode": route}))
+    }
+
     /// Campus shuttle (Red/Blue/Green/Brown/Grey) at an NTU stop name, e.g. "Hall 11 Blk 55".
     pub fn shuttle(&mut self, stop: &str, route: &str) -> Result<Vec<DateTime<FixedOffset>>> {
-        let data = self.post(Self::FMS, json!({"BusStopCode": stop, "RouteCode": route}))?;
+        let data = self.shuttle_raw(stop, route)?;
         parse_ntu_shuttle(&data, crate::now())
     }
 
@@ -396,7 +402,7 @@ impl Sources {
             match source {
                 Source::Shuttle { stop, route } => show(
                     format!("NTU shuttle {route} at {stop}"),
-                    self.ntu.post(NtuOmnibus::FMS, json!({"BusStopCode": stop, "RouteCode": route})).map(|d| d.to_string()),
+                    self.ntu.shuttle_raw(stop, route).map(|d| d.to_string()),
                 ),
                 Source::Public { stop, service } => {
                     show(
@@ -428,6 +434,15 @@ mod tests {
         ntu.api_versions.insert(path.into(), "stalestalestalestale00".into());
         ntu.shuttle("Hall 11 Blk 55", "Red").unwrap();
         assert_eq!(ntu.api_versions[path], NtuOmnibus::FMS.1);
+    }
+
+    /// Hits NTU's live server: cargo test -- --ignored ntu_accepts_shuttle_inputs
+    /// Blank ETAs mean NTU didn't recognise the stop; "-" would mean no bus is coming.
+    #[test]
+    #[ignore]
+    fn ntu_accepts_shuttle_inputs() {
+        let data = NtuOmnibus::new().shuttle_raw("Hall 11 Blk 55", "Red").unwrap();
+        assert_ne!(data["ETA"], "", "NTU renamed an input of {}; see ENDPOINTS.md", NtuOmnibus::FMS.0);
     }
 
     #[test]
