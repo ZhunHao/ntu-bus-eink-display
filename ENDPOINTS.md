@@ -10,6 +10,8 @@ The **NTU Omnibus** mobile app is built on the OutSystems platform and communica
 
 Every endpoint below was called against the live server on 2026-11-13 with the `apiVersion` and `viewName` listed, and returned data; each `apiVersion` also matched the one in NTU's live web scripts.
 
+**Public buses are gone.** NTU's redeploy of 2026-12-28 took the 179, 179A and 199 out of the app. Checked on 2026-12-30: 3.3, 3.5, 3.8 and 3.14 are no longer in the live scripts and answer HTTP 404. The endpoints that covered both kinds of bus (3.1, 3.4, 3.6, 3.9, 3.10 and 3.11) still answer, but only have campus shuttles. No live script calls LTA or any other source of public bus times. The board gets them from [LTA DataMall](https://datamall.lta.gov.sg/) instead.
+
 All data requests are OutSystems `screenservices` JSON `POST` requests (plus `GET` endpoints for module version & manifest discovery). None of the bus tracking or arrival endpoints require user login—only an anonymous OutSystems CSRF header and cookie pair.
 
 ---
@@ -57,28 +59,28 @@ curl -s "https://apps.ntu.edu.sg/NTUOmnibus/moduleservices/moduleversioninfo"
 
 | # | Feature | Endpoint Path (appended to Base URL) | `apiVersion` | Required `viewName` |
 | :- | :--- | :--- | :--- | :--- |
-| **3.1** | **Bulk: All Stops (FMS + SBS) Metadata & FMS ETAs** | `/screenservices/CampusShuttle_MUI/MainFlow/BusStop/DataActionGetBusStop` | `ppAJEP2ygsuaWrt1pbM4wA` | `CommonFlow.AllRoutesServiceDetails` |
+| **3.1** | **Bulk: All Campus Shuttle Stops Metadata & FMS ETAs** | `/screenservices/CampusShuttle_MUI/MainFlow/BusStop/DataActionGetBusStop` | `ppAJEP2ygsuaWrt1pbM4wA` | `CommonFlow.AllRoutesServiceDetails` |
 | **3.2** | **Bulk: All Campus Shuttle Stop ETAs (FMS)** | `/screenservices/NTUMobile_MCW/ActionGetFMSBusStopETA` | `7+sPcG48iaiQFj4lnWvUpw` | `CommonFlow.SelectedRouteServiceDetail` |
-| **3.3** | **Bulk: All LTA Stop Arrivals Across All Services (179/179A/199)** | `/screenservices/CampusShuttle_MUI/MainFlow/BusStop/ScreenDataSetGetLTABusArrivals` | `LDM5MpYQLgaD1PVLxbbLTA` | `CommonFlow.AllRoutesServiceDetails` |
-| **3.4** | **Bulk: Single Route Ordered Stops + ETAs (FMS or SBS)** | `/screenservices/NTUMobile_MCW/NTU_Blocks/WB_ServiceDetail/DataActionGetBusServiceDetails` | `1PUVaxmcJyMdguP9kAtsOw` | `CommonFlow.SelectedRouteServiceDetail` |
-| **3.5** | **Bulk: Single LTA Service Stop Arrivals (`179`/`179A`/`199`)** | `/screenservices/NTUMobile_MCW/NTU_Blocks/WB_ServiceDetail/ScreenDataSetGetLTABusArrivalsByServiceNo` | `BqrM_9lMY87FkCfA_axUaw` | `CommonFlow.SelectedRouteServiceDetail` |
+| **3.3** | **Bulk: All LTA Stop Arrivals Across All Services (179/179A/199)** (gone, 404) | `/screenservices/CampusShuttle_MUI/MainFlow/BusStop/ScreenDataSetGetLTABusArrivals` | `LDM5MpYQLgaD1PVLxbbLTA` | `CommonFlow.AllRoutesServiceDetails` |
+| **3.4** | **Bulk: Single Shuttle Route Ordered Stops + ETAs (FMS)** | `/screenservices/NTUMobile_MCW/NTU_Blocks/WB_ServiceDetail/DataActionGetBusServiceDetails` | `1PUVaxmcJyMdguP9kAtsOw` | `CommonFlow.SelectedRouteServiceDetail` |
+| **3.5** | **Bulk: Single LTA Service Stop Arrivals (`179`/`179A`/`199`)** (gone, 404) | `/screenservices/NTUMobile_MCW/NTU_Blocks/WB_ServiceDetail/ScreenDataSetGetLTABusArrivalsByServiceNo` | `BqrM_9lMY87FkCfA_axUaw` | `CommonFlow.SelectedRouteServiceDetail` |
 | **3.6** | **Live Active Bus GPS, Speed, Heading & Crowd** | `/screenservices/CampusShuttle_MUI/MainFlow/RenderMap/DataActionGetActiveBusServicesData` | `X18_TOlljR63ZC0gtWKItg` | `MainFlow.Shuttle` |
 | **3.7** | **Single Stop Campus Shuttle ETA (FMS, in mins)** | `/screenservices/CampusShuttle_MUI/ActionGetETAAndNextETA_FMS` | `LOBXJhPb00ts7zoWLAKnmA` | `MainFlow.Shuttle` |
-| **3.8** | **Single Stop Public Bus ETA (LTA, in secs)** | `/screenservices/CampusShuttle_MUI/ActionGetETAAndNextETA_LTA` | `NBbTcPPSIJ15dc3NGRGWtA` | `MainFlow.Shuttle` |
+| **3.8** | **Single Stop Public Bus ETA (LTA, in secs)** (gone, 404) | `/screenservices/CampusShuttle_MUI/ActionGetETAAndNextETA_LTA` | `NBbTcPPSIJ15dc3NGRGWtA` | `MainFlow.Shuttle` |
 | **3.9** | **Bus Stops (`PickupPoints`) & Route Polyline (`CheckPoint`)** | `/screenservices/CampusShuttle_MUI/MainFlow/RenderMap/DataActionGetPickupCheckPoints` | `T2ld7BA3eca74ndBz+xz1Q` | `MainFlow.Shuttle` |
 | **3.10** | **Available Routes List** | `/screenservices/CampusShuttle_MUI/MainFlow/RenderMap/DataActionGetRoutesList` | `LTmSrAcALxEQn_uoCNK2RA` | `MainFlow.Shuttle` |
 | **3.11** | **Combined LTA & FMS Routes List** | `/screenservices/CampusShuttle_MUI/MainFlow/ServiceRoutes/ActionGetLTAandFMSBusRoutes` | `htdh8CpQakdHm6LGTVX8eQ` | `MainFlow.Shuttle` |
 | **3.12** | **Campus Shuttle Routes & Stop Sequence Metadata** | `/screenservices/CampusShuttle_MUI/ActionSyncFMS_BusRoutess` | `rvFBkDtRqR4nWDochiHLLA` | `MainFlow.Shuttle` |
 | **3.13** | **Campus Shuttle Operating Hours (First/Last Bus)** | `/screenservices/CampusShuttle_MUI/ActionSyncFMS_RouteMinMaxTimes` | `EHlcrnJw4NQ7LmhC4_6ooQ` | `MainFlow.Shuttle` |
-| **3.14** | **Public Bus (179/179A/199) Stop Sequence & First/Last Bus** | `/screenservices/CampusShuttle_MUI/ActionSyncLTA_BusRoutess` | `+qvFBJxaYmoWFMHlM6vOSQ` | `MainFlow.Shuttle` |
+| **3.14** | **Public Bus (179/179A/199) Stop Sequence & First/Last Bus** (gone, 404) | `/screenservices/CampusShuttle_MUI/ActionSyncLTA_BusRoutess` | `+qvFBJxaYmoWFMHlM6vOSQ` | `MainFlow.Shuttle` |
 | **3.15** | **Route Hex Color Codes & Display Order** | `/screenservices/CampusShuttle_MUI/MainFlow/RenderMap/ActionGetRoutesCodejson` | `iGX_QZtcG4abQY7HMQwidg` | `MainFlow.Shuttle` |
 | **3.16** | **Polling Intervals & Map Config (`GetTokenAndKeys`)** | `/screenservices/CampusShuttle_MUI/MainFlow/RenderMap/ActionGetTokenAndKeys` | `XUq8iwa+7Auzmu8ihWzX3w` | `MainFlow.Shuttle` |
 | **3.17** | **Service Announcements** | `/screenservices/NTUOmnibus/ActionGetAnnoucements` | `agAUaSp+Gt+ysBfwCD5SRA` | `MainFlow.Shuttle` |
 
 ---
 
-### 3.1 Bulk: All Bus Stops (FMS + SBS) with Names, Route Colors & FMS ETAs
-Extracted from the APK's `BusStop.mvc.js` (`CommonFlow.AllRoutesServiceDetails`). Returns every campus shuttle stop-route pair and every SBS (`179`/`179A`/`199`) stop-route pair (116 in total when this was written)—including human-readable `BusStopLongName`, `BusStopCode`, `RouteId`, `ColorCode`, and FMS `ArrivalTime`/`NextArrivalTime`—in a single request.
+### 3.1 Bulk: All Campus Shuttle Stops with Names, Route Colors & FMS ETAs
+Extracted from the APK's `BusStop.mvc.js` (`CommonFlow.AllRoutesServiceDetails`). Returns every campus shuttle stop-route pair (57 on 2026-12-30; it also had the 179, 179A and 199 before the 2026-12-28 redeploy)—including human-readable `BusStopLongName`, `BusStopCode`, `RouteId`, `ColorCode`, and FMS `ArrivalTime`/`NextArrivalTime`—in a single request.
 
 ```bash
 curl -s -X POST "https://apps.ntu.edu.sg/NTUOmnibus/screenservices/CampusShuttle_MUI/MainFlow/BusStop/DataActionGetBusStop" \
@@ -125,7 +127,7 @@ curl -s -X POST "https://apps.ntu.edu.sg/NTUOmnibus/screenservices/NTUMobile_MCW
 ---
 
 ### 3.3 Bulk: All LTA Bus Stop Arrivals Across All Services (`ScreenDataSetGetLTABusArrivals`)
-Returns every current LTA arrival row (`ServiceNo`, `BusStop`, `NextBusInSeconds`, `NextBus2InSeconds`) across `179`, `179A`, and `199` in one request.
+Gone on 2026-12-30: this action is no longer in NTU's live scripts and answers HTTP 404. It returned every current LTA arrival row (`ServiceNo`, `BusStop`, `NextBusInSeconds`, `NextBus2InSeconds`) across `179`, `179A`, and `199` in one request.
 
 ```bash
 curl -s -X POST "https://apps.ntu.edu.sg/NTUOmnibus/screenservices/CampusShuttle_MUI/MainFlow/BusStop/ScreenDataSetGetLTABusArrivals" \
@@ -174,7 +176,7 @@ curl -s -X POST "https://apps.ntu.edu.sg/NTUOmnibus/screenservices/CampusShuttle
 ---
 
 ### 3.4 Bulk: Single Route Ordered Stops + ETAs (`DataActionGetBusServiceDetails`)
-Returns the ordered stop list (`BusStopLongName`, `BusStopCode`, `ArrivalTime`, `NextArrivalTime`) for a specific route (`Red`, `Blue`, `Green`, `Brown`, `Grey`, `179`, `179A`, `199`).
+Returns the ordered stop list (`BusStopLongName`, `BusStopCode`, `ArrivalTime`, `NextArrivalTime`) for a campus shuttle route (`Red`, `Blue`, `Green`, `Brown`, `Grey`). The `179`, `179A` and `199` answer HTTP 200 with an empty `List` since the 2026-12-28 redeploy, the same as an unknown route.
 
 ```bash
 curl -s -X POST "https://apps.ntu.edu.sg/NTUOmnibus/screenservices/NTUMobile_MCW/NTU_Blocks/WB_ServiceDetail/DataActionGetBusServiceDetails" \
@@ -189,10 +191,10 @@ curl -s -X POST "https://apps.ntu.edu.sg/NTUOmnibus/screenservices/NTUMobile_MCW
     "viewName": "CommonFlow.SelectedRouteServiceDetail",
     "screenData": {
       "variables": {
-        "BusRouteId": "179",
-        "RouteName": "179",
-        "IsSBS": true,
-        "Route": "179"
+        "BusRouteId": "Red",
+        "RouteName": "Red",
+        "IsSBS": false,
+        "Route": "Red"
       }
     },
     "clientVariables": {}
@@ -202,7 +204,7 @@ curl -s -X POST "https://apps.ntu.edu.sg/NTUOmnibus/screenservices/NTUMobile_MCW
 ---
 
 ### 3.5 Bulk: Single LTA Service Stop Arrivals (`ScreenDataSetGetLTABusArrivalsByServiceNo`)
-Returns `NextBusInSeconds` and `NextBus2InSeconds` for all stops on a single LTA route (`179`, `179A`, or `199`).
+Gone on 2026-12-30: this action is no longer in NTU's live scripts and answers HTTP 404. It returned `NextBusInSeconds` and `NextBus2InSeconds` for all stops on a single LTA route (`179`, `179A`, or `199`).
 
 ```bash
 curl -s -X POST "https://apps.ntu.edu.sg/NTUOmnibus/screenservices/NTUMobile_MCW/NTU_Blocks/WB_ServiceDetail/ScreenDataSetGetLTABusArrivalsByServiceNo" \
@@ -341,7 +343,7 @@ Every response below came back with HTTP 200 on 2026-11-13, so the status code s
 | 3.7, buses coming | `"data":{"ETA":"4","NextETA":"10"}` (whole minutes, as strings) |
 | 3.7, stop is on the route but no bus is estimated | `"data":{"ETA":"-","NextETA":"-"}` |
 | 3.7, unknown stop or route, or a stop that isn't on that route | `"data":{"ETA":"","NextETA":""}` |
-| 3.8, bus coming | `"data":{"ETA":"512","IsETA_NotFound":false,"NextETA":"1451"}` (seconds; can be negative for a bus that just left) |
+| 3.8, bus coming (before it was removed) | `"data":{"ETA":"512","IsETA_NotFound":false,"NextETA":"1451"}` (seconds; can be negative for a bus that just left) |
 | Stale `apiVersion` | `"versionInfo":{"hasModuleVersionChanged":false,"hasApiVersionChanged":true},"data":{}` |
 | Wrong `viewName` | `"data":{}` plus `"exception":{"name":"ServerException","specificType":"System.InvalidOperationException","message":"No role validation found"}` |
 
@@ -384,6 +386,8 @@ response behind each configured row.
    - `int(ETA) > 1` → `"{ETA}mins"` (e.g. `"2mins"`)
 
 ### 5.2 Public SBS Buses (`179`, `179A`, `199`) — LTA DataMall Pipeline
+How it worked until NTU removed public buses in the 2026-12-28 redeploy.
+
 1. **NTU's copy of LTA data (`LTA_BusArrival`):**
    - NTU's backend returns `NextBusInSeconds` and `NextBus2InSeconds` from its own `LTA_BusArrival` records rather than the app calling LTA DataMall directly.
    - The app refreshes public bus positions on the map every **30 seconds** (`LTAActiveBusfrequency: 30000` from `GetTokenAndKeys`).
