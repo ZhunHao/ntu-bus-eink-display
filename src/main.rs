@@ -1,7 +1,7 @@
 //! Bus arrival board for a Raspberry Pi Zero 2 W + Waveshare 2.13" Touch e-Paper HAT.
 //!
 //! ntu-bus [--config config.toml] [--preview board.png] [--once]
-//! ntu-bus --stops ROUTE    lists a route's stops, e.g. --stops Red or --stops 199
+//! ntu-bus --stops ROUTE    lists a route's stops, e.g. --stops Red
 //! ntu-bus [--config config.toml] --probe    prints what NTU and LTA answer right now
 
 mod render;
@@ -237,7 +237,7 @@ impl Screen for EPaper {
 fn list_stops(route: &str) -> Result<()> {
     let stops = NtuOmnibus::new().route_stops(route)?;
     if stops.is_empty() {
-        return Err(format!("no stops found for {route}; NTU knows Red, Blue, Green, Brown, Grey, 179, 179A and 199").into());
+        return Err(format!("no stops found for {route}; NTU lists only its campus shuttles: Red, Blue, Green, Brown and Grey").into());
     }
     for (code, name) in stops {
         if code == name {
@@ -266,7 +266,7 @@ fn run() -> Result<()> {
             "--preview" => preview = Some(args.next().ok_or("--preview needs a PNG path")?),
             "--once" => once = true,
             "--probe" => probe = true,
-            "--stops" => return list_stops(&args.next().ok_or("--stops needs a route, e.g. Red or 199")?),
+            "--stops" => return list_stops(&args.next().ok_or("--stops needs a route, e.g. Red")?),
             _ => {
                 return Err(format!(
                     "unknown argument {a}\nusage: ntu-bus [--config FILE] [--preview PNG] [--once]\n       ntu-bus --stops ROUTE\n       ntu-bus [--config FILE] --probe"
@@ -282,10 +282,6 @@ fn run() -> Result<()> {
         fetcher.probe(&sources);
         return Ok(());
     }
-    eprintln!(
-        "public buses from {}",
-        if fetcher.uses_lta() { "LTA DataMall" } else { "NTU Omnibus relay (set LTA_ACCOUNT_KEY to use LTA)" }
-    );
 
     let (events_tx, events) = mpsc::channel();
     let mut screen: Box<dyn Screen> = match preview {

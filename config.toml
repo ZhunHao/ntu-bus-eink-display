@@ -5,8 +5,8 @@ flip = false              # set true if the board shows upside down in the case
 
 # Rows top to bottom. Three rows fit comfortably.
 # kind = "shuttle": NTU campus shuttle; stop is the NTU stop name (ntu-bus --stops Red lists them), route is Red/Blue/Green/Brown/Grey
-# kind = "public":  public bus; stop is the 5-digit LTA stop code (on the stop sign; ntu-bus --stops 199 lists the 179/179A/199 ones). Uses LTA DataMall when
-#                   LTA_ACCOUNT_KEY is set, otherwise NTU Omnibus's copy (179/179A/199 only).
+# kind = "public":  public bus; stop is the 5-digit LTA stop code (on the stop sign). Needs LTA_ACCOUNT_KEY, an
+#                   LTA DataMall key (see README.md); without it the row shows "no data".
 # dest = "..." is a short destination shown under the route badge when two rows or fewer are on screen.
 # hide_when_empty = true drops the row while it has no buses (it stays, showing "no data", if fetching fails).
 

@@ -69,14 +69,15 @@ What the requests need:
   app's live JavaScript (the web app serves the same scripts as the APK).
 - **`viewName` matters.** Each request has to name the app screen that hosts the action, otherwise the
   server answers "No role validation found".
-- **Two ETA flavours.** `ActionGetETAAndNextETA_FMS` returns shuttle ETAs in minutes (`"-"` for none);
-  `_LTA` is NTU's relay of LTA data for the 179/179A/199 and returns seconds.
+- **ETAs are in minutes.** `ActionGetETAAndNextETA_FMS` returns whole minutes, `"-"` when no bus is
+  estimated, and blanks when it doesn't recognise the stop or route.
 
 When a row stops working, `ntu-bus --probe` (on the Pi: `ntu-bus --config /etc/ntu-bus/config.toml --probe`)
 prints each action's `apiVersion`, built in and in NTU's live scripts, and the raw response behind every row.
 
-Public buses normally come from LTA DataMall directly, which covers every bus in Singapore. Without a DataMall
-key, the board falls back to NTU's relay, which only has the 179, 179A and 199.
+Public buses come from LTA DataMall, which covers every bus in Singapore and needs a
+[DataMall key](#lta-datamall-key-needed-for-public-buses). The NTU app used to carry the 179, 179A and 199
+too, but NTU has removed public buses from it.
 
 ### The screen
 
@@ -90,7 +91,7 @@ Tapping the screen switches between minutes away and arrival clock times, redraw
 times the board already has. The header shows the `title` from the config and the time of the last redraw.
 
 If fetching a row's times fails once, the board keeps showing the last times it got; if the next fetch fails
-too, that row shows "no data". While LTA DataMall is failing, the 179, 179A and 199 come from NTU's relay instead.
+too, that row shows "no data".
 
 With more than two rows on screen, the board switches to a compact layout: badge, next bus and "next N min"
 on one line, without the destination. Rows marked `hide_when_empty` drop off while they have no buses, so the
@@ -223,20 +224,11 @@ Hall 12
 ...
 ```
 
-This works for the campus shuttles (Red, Blue, Green, Brown, Grey) and for the 179, 179A and 199, which print
-the LTA stop code next to the name:
-
-```
-22009  Boon Lay Int
-22489  Blk 683A
-...
-27199  Hall 11
-```
-
-For any other public bus, the 5-digit code is printed on the stop's sign and shown in most bus apps.
+This works for the campus shuttles (Red, Blue, Green, Brown, Grey). For a public bus, the 5-digit code is
+printed on the stop's sign and shown in most bus apps.
 On the Pi the same option is `ntu-bus --stops Red`.
 
-### LTA DataMall key (recommended)
+### LTA DataMall key (needed for public buses)
 
 Register at [LTA DataMall](https://datamall.lta.gov.sg/content/datamall/en/request-for-api.html) for an
 AccountKey, then on the Pi:
@@ -245,7 +237,7 @@ AccountKey, then on the Pi:
 echo 'LTA_ACCOUNT_KEY=your-key-here' | sudo tee /etc/ntu-bus/env && sudo chmod 600 /etc/ntu-bus/env && sudo systemctl restart ntu-bus
 ```
 
-Without a key, public buses come from NTU Omnibus, which only covers 179, 179A and 199. NTU's relay doesn't include the 179B.
+Without a key, public rows show "no data" and the log says to set `LTA_ACCOUNT_KEY`. Shuttle rows don't need it.
 
 ## Credits
 

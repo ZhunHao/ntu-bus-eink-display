@@ -43,12 +43,10 @@ impl NtuOmnibus {
     const CSRF: &'static str = "T6C+9iB49TLra4jEsMeSckDMNhQ=";
     const COOKIE: &'static str = "nr1Users=lid=Anonymous; nr2Users=crf=T6C%2b9iB49TLra4jEsMeSckDMNhQ%3d";
     const VIEW: &'static str = "MainFlow.Shuttle";
-    // apiVersion hashes from ENDPOINTS.md (3.7 and 3.8). When NTU redeploys and these go
-    // stale, fresh ones are read from the app's live JavaScript (see find_api_version).
+    // apiVersion hash from ENDPOINTS.md (3.7). When NTU redeploys and it goes
+    // stale, a fresh one is read from the app's live JavaScript (see find_api_version).
     const FMS: (&'static str, &'static str) =
         ("/screenservices/CampusShuttle_MUI/ActionGetETAAndNextETA_FMS", "LOBXJhPb00ts7zoWLAKnmA");
-    const LTA: (&'static str, &'static str) =
-        ("/screenservices/CampusShuttle_MUI/ActionGetETAAndNextETA_LTA", "NBbTcPPSIJ15dc3NGRGWtA");
     // ENDPOINTS.md 3.4: a route's stops in order
     const ROUTE_STOPS: (&'static str, &'static str) = (
         "/screenservices/NTUMobile_MCW/NTU_Blocks/WB_ServiceDetail/DataActionGetBusServiceDetails",
@@ -176,22 +174,15 @@ impl NtuOmnibus {
     }
 
     /// The stops a route serves, in order, as (stop to put in config.toml, stop name).
-    /// Works for the campus shuttles and for 179/179A/199.
+    /// Works for the campus shuttles only; NTU no longer lists public buses.
     pub fn route_stops(&mut self, route: &str) -> Result<Vec<(String, String)>> {
-        let public = route.starts_with(|c: char| c.is_ascii_digit());
-        let vars = json!({"BusRouteId": route, "RouteName": route, "IsSBS": public, "Route": route});
+        let vars = json!({"BusRouteId": route, "RouteName": route, "IsSBS": false, "Route": route});
         let data = self.post_raw(
             Self::ROUTE_STOPS,
             "CommonFlow.SelectedRouteServiceDetail",
             json!({"screenData": {"variables": vars}, "clientVariables": {}}),
         )?;
         Ok(parse_route_stops(&data))
-    }
-
-    /// Public bus via NTU's copy of LTA data (only 179/179A/199 stops).
-    pub fn public(&mut self, stop: &str, service: &str) -> Result<Vec<DateTime<FixedOffset>>> {
-        let data = self.post(Self::LTA, json!({"BusStopCode": stop, "ServiceNo": service}))?;
-        parse_ntu_public(&data, crate::now())
     }
 }
 
@@ -209,14 +200,14 @@ fn response_data(path: &str, resp: &Value) -> Result<Value> {
 }
 
 /// The furthest-off ETA taken at face value (10 hours); anything beyond it is bad data.
-const MAX_ETA_SECONDS: i64 = 10 * 3600;
+const MAX_ETA_MINUTES: i64 = 10 * 60;
 
-/// The two ETA fields of an NTU response. They are always sent, as a number, "-" (no estimate)
+/// The two ETA fields of an NTU shuttle response. They are always sent, as a number, "-" (no estimate)
 /// or "" (request not recognised), so a missing one means NTU changed the response.
-fn ntu_etas<'a>(data: &'a Value, what: &str) -> Result<[&'a Value; 2]> {
+fn ntu_etas(data: &Value) -> Result<[&Value; 2]> {
     match (data.get("ETA"), data.get("NextETA")) {
         (Some(eta), Some(next)) => Ok([eta, next]),
-        _ => Err(format!("NTU {what}: no ETA in the response; NTU changed it (see ENDPOINTS.md)").into()),
+        _ => Err("NTU shuttle: no ETA in the response; NTU changed it (see ENDPOINTS.md)".into()),
     }
 }
 
@@ -227,7 +218,7 @@ fn ntu_etas<'a>(data: &'a Value, what: &str) -> Result<[&'a Value; 2]> {
 /// A route with no buses, even one not running that day, answers "-". Blank ETAs mean NTU
 /// didn't recognise the request, so they are an error rather than "no bus".
 fn parse_ntu_shuttle(data: &Value, now: DateTime<FixedOffset>) -> Result<Vec<DateTime<FixedOffset>>> {
-    let etas = ntu_etas(data, "shuttle")?;
+    let etas = ntu_etas(data)?;
     if etas.iter().all(|v| v.as_str() == Some("")) {
         return Err("NTU shuttle: blank ETAs; check the row's stop and route (--stops ROUTE lists a route's stops), \
                     or NTU renamed an input (see ENDPOINTS.md)"
@@ -236,7 +227,7 @@ fn parse_ntu_shuttle(data: &Value, now: DateTime<FixedOffset>) -> Result<Vec<Dat
     Ok(etas
         .into_iter()
         .filter_map(as_int)
-        .filter(|m| (0..=MAX_ETA_SECONDS / 60).contains(m))
+        .filter(|m| (0..=MAX_ETA_MINUTES).contains(m))
         .map(|m| now + Span::seconds(m * 60 + 30))
         .collect())
 }
@@ -254,19 +245,6 @@ fn parse_route_stops(data: &Value) -> Vec<(String, String)> {
     list.iter()
         .filter_map(|s| Some((s["BusStopCode"].as_str()?.to_string(), s["BusStopLongName"].as_str()?.to_string())))
         .collect()
-}
-
-/// NTU gives public bus ETAs in seconds from `now`.
-fn parse_ntu_public(data: &Value, now: DateTime<FixedOffset>) -> Result<Vec<DateTime<FixedOffset>>> {
-    if data["IsETA_NotFound"].as_bool() == Some(true) {
-        return Ok(vec![]);
-    }
-    Ok(ntu_etas(data, "public bus")?
-        .into_iter()
-        .filter_map(as_int)
-        .filter(|s| (-59..=MAX_ETA_SECONDS).contains(s))
-        .map(|s| now + Span::seconds(s))
-        .collect())
 }
 
 pub struct LtaDataMall {
@@ -348,7 +326,11 @@ pub enum Source {
     Public { stop: String, service: String },
 }
 
-/// Both data sources together: NTU Omnibus, and LTA DataMall when there is an AccountKey.
+/// Why a public row has no times when there is no AccountKey.
+const NO_LTA_KEY: &str = "public buses need an LTA DataMall key: set LTA_ACCOUNT_KEY (see README.md)";
+
+/// Both data sources together: NTU Omnibus for campus shuttles, and LTA DataMall for public
+/// buses when there is an AccountKey.
 pub struct Sources {
     ntu: NtuOmnibus,
     lta: Option<LtaDataMall>,
@@ -359,10 +341,6 @@ impl Sources {
         Self { ntu: NtuOmnibus::new(), lta: lta_account_key.map(LtaDataMall::new) }
     }
 
-    pub fn uses_lta(&self) -> bool {
-        self.lta.is_some()
-    }
-
     /// Arrival times for each of `sources`, in the same order.
     pub fn fetch(&mut self, sources: &[Source]) -> Vec<Result<Vec<DateTime<FixedOffset>>>> {
         // LTA answers for every service at a stop at once, so rows sharing a stop share a request
@@ -371,19 +349,13 @@ impl Sources {
             .iter()
             .map(|source| match (source, &self.lta) {
                 (Source::Shuttle { stop, route }, _) => self.ntu.shuttle(stop, route),
-                (Source::Public { stop, service }, None) => self.ntu.public(stop, service),
+                (Source::Public { .. }, None) => Err(NO_LTA_KEY.into()),
                 (Source::Public { stop, service }, Some(lta)) => {
                     let resp = lta_stops.entry(stop).or_insert_with(|| lta.stop(stop).map_err(|e| e.to_string()));
-                    let from_lta = match resp {
+                    match resp {
                         Ok(resp) => resp.arrivals(service, crate::now()),
                         Err(e) => Err(e.clone().into()),
-                    };
-                    // While LTA is failing, NTU's relay can stand in for the services it carries.
-                    // It answers "no buses" for any other service, so only its buses are believed
-                    from_lta.or_else(|e| match self.ntu.public(stop, service) {
-                        Ok(arrivals) if !arrivals.is_empty() => Ok(arrivals),
-                        _ => Err(e),
-                    })
+                    }
                 }
             })
             .collect()
@@ -398,7 +370,7 @@ impl Sources {
             Err(e) => println!("{what}\n    ERROR: {e}"),
         };
         show("NTU moduleVersion".into(), self.ntu.module_version(true));
-        for (path, built_in) in [NtuOmnibus::FMS, NtuOmnibus::LTA, NtuOmnibus::ROUTE_STOPS] {
+        for (path, built_in) in [NtuOmnibus::FMS, NtuOmnibus::ROUTE_STOPS] {
             let live = self.ntu.find_api_version(path);
             let note = match &live {
                 Ok(live) if live == built_in => " (same as built in)",
@@ -413,18 +385,15 @@ impl Sources {
                     format!("NTU shuttle {route} at {stop}"),
                     self.ntu.shuttle_raw(stop, route).map(|d| d.to_string()),
                 ),
-                Source::Public { stop, service } => {
-                    show(
-                        format!("NTU relay {service} at {stop}"),
-                        self.ntu.post(NtuOmnibus::LTA, json!({"BusStopCode": stop, "ServiceNo": service})).map(|d| d.to_string()),
-                    );
-                    if let Some(lta) = &self.lta {
-                        show(
-                            format!("LTA DataMall stop {stop} (all services)"),
-                            lta.stop(stop).map(|s| format!("board clock ahead of LTA by {} s\n    {}", s.skew.num_seconds(), s.body)),
-                        );
-                    }
-                }
+                Source::Public { stop, service } => show(
+                    format!("LTA DataMall {service} at {stop} (all services at the stop)"),
+                    match &self.lta {
+                        Some(lta) => lta
+                            .stop(stop)
+                            .map(|s| format!("board clock ahead of LTA by {} s\n    {}", s.skew.num_seconds(), s.body)),
+                        None => Err(NO_LTA_KEY.into()),
+                    },
+                ),
             }
         }
     }
@@ -510,20 +479,19 @@ mod tests {
         // an exception's empty data, or renamed fields, is an error rather than "no bus"
         assert!(parse_ntu_shuttle(&json!({}), now()).is_err());
         assert!(parse_ntu_shuttle(&json!({"Eta": "2", "NextEta": "5"}), now()).is_err());
-        assert!(parse_ntu_public(&json!({}), now()).is_err());
         // blank ETAs: NTU didn't recognise the stop, route or an input's name
         assert!(parse_ntu_shuttle(&json!({"ETA": "", "NextETA": ""}), now()).is_err());
         // numbers too large to be ETAs are dropped instead of overflowing the date
         let huge = json!({"ETA": "9223372036854775807", "NextETA": "3"});
         assert_eq!(parse_ntu_shuttle(&huge, now()).unwrap(), vec![at("17:33:30")]);
-        assert_eq!(parse_ntu_public(&huge, now()).unwrap(), vec![at("17:30:03")]);
     }
 
     #[test]
-    fn ntu_public() {
-        let data = json!({"ETA": "242", "NextETA": "334", "IsETA_NotFound": false});
-        assert_eq!(parse_ntu_public(&data, now()).unwrap(), vec![at("17:34:02"), at("17:35:34")]);
-        assert!(parse_ntu_public(&json!({"ETA": "0", "NextETA": "0", "IsETA_NotFound": true}), now()).unwrap().is_empty());
+    fn public_bus_without_an_lta_key_says_what_to_set() {
+        let row = Source::Public { stop: "27199".into(), service: "199".into() };
+        let results = Sources::new(None).fetch(&[row]);
+        let error = results[0].as_ref().unwrap_err().to_string();
+        assert!(error.contains("LTA_ACCOUNT_KEY"), "{error}");
     }
 
     #[test]
