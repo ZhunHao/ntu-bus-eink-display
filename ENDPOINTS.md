@@ -63,7 +63,7 @@ curl -s "https://apps.ntu.edu.sg/NTUOmnibus/moduleservices/moduleversioninfo"
 | **3.4** | **Bulk: Single Route Ordered Stops + ETAs (FMS or SBS)** | `/screenservices/NTUMobile_MCW/NTU_Blocks/WB_ServiceDetail/DataActionGetBusServiceDetails` | `1PUVaxmcJyMdguP9kAtsOw` | `CommonFlow.SelectedRouteServiceDetail` |
 | **3.5** | **Bulk: Single LTA Service Stop Arrivals (`179`/`179A`/`199`)** | `/screenservices/NTUMobile_MCW/NTU_Blocks/WB_ServiceDetail/ScreenDataSetGetLTABusArrivalsByServiceNo` | `BqrM_9lMY87FkCfA_axUaw` | `CommonFlow.SelectedRouteServiceDetail` |
 | **3.6** | **Live Active Bus GPS, Speed, Heading & Crowd** | `/screenservices/CampusShuttle_MUI/MainFlow/RenderMap/DataActionGetActiveBusServicesData` | `X18_TOlljR63ZC0gtWKItg` | `MainFlow.Shuttle` |
-| **3.7** | **Single Stop Campus Shuttle ETA (FMS, in mins)** | `/screenservices/CampusShuttle_MUI/ActionGetETAAndNextETA_FMS` | `2vqnARteBS8UFZvhYCydcw` | `MainFlow.Shuttle` |
+| **3.7** | **Single Stop Campus Shuttle ETA (FMS, in mins)** | `/screenservices/CampusShuttle_MUI/ActionGetETAAndNextETA_FMS` | `LOBXJhPb00ts7zoWLAKnmA` | `MainFlow.Shuttle` |
 | **3.8** | **Single Stop Public Bus ETA (LTA, in secs)** | `/screenservices/CampusShuttle_MUI/ActionGetETAAndNextETA_LTA` | `NBbTcPPSIJ15dc3NGRGWtA` | `MainFlow.Shuttle` |
 | **3.9** | **Bus Stops (`PickupPoints`) & Route Polyline (`CheckPoint`)** | `/screenservices/CampusShuttle_MUI/MainFlow/RenderMap/DataActionGetPickupCheckPoints` | `T2ld7BA3eca74ndBz+xz1Q` | `MainFlow.Shuttle` |
 | **3.10** | **Available Routes List** | `/screenservices/CampusShuttle_MUI/MainFlow/RenderMap/DataActionGetRoutesList` | `LTmSrAcALxEQn_uoCNK2RA` | `MainFlow.Shuttle` |
@@ -261,6 +261,8 @@ curl -s -X POST "https://apps.ntu.edu.sg/NTUOmnibus/screenservices/CampusShuttle
 
 ### 3.7 Single Stop Campus Shuttle Arrival ETA (FMS, in minutes)
 
+NTU's redeploy of 2026-12-28 renamed the `BusStopCode` input to `BusStopCodeVal`. The old name isn't rejected: it returns blank ETAs, the same as an unknown stop.
+
 ```bash
 curl -s -X POST "https://apps.ntu.edu.sg/NTUOmnibus/screenservices/CampusShuttle_MUI/ActionGetETAAndNextETA_FMS" \
   -H "Content-Type: application/json" \
@@ -269,11 +271,11 @@ curl -s -X POST "https://apps.ntu.edu.sg/NTUOmnibus/screenservices/CampusShuttle
   -d '{
     "versionInfo": {
       "moduleVersion": "A9V6_wjfsjF2reMXeyPbiQ",
-      "apiVersion": "2vqnARteBS8UFZvhYCydcw"
+      "apiVersion": "LOBXJhPb00ts7zoWLAKnmA"
     },
     "viewName": "MainFlow.Shuttle",
     "inputParameters": {
-      "BusStopCode": "Hall 12",
+      "BusStopCodeVal": "Hall 12",
       "RouteCode": "Red"
     }
   }'
@@ -282,6 +284,8 @@ curl -s -X POST "https://apps.ntu.edu.sg/NTUOmnibus/screenservices/CampusShuttle
 ---
 
 ### 3.8 Single Stop Public Bus Arrival ETA (LTA, in seconds)
+
+Gone on 2026-12-30: this action is no longer in NTU's live scripts and answers HTTP 404.
 
 ```bash
 curl -s -X POST "https://apps.ntu.edu.sg/NTUOmnibus/screenservices/CampusShuttle_MUI/ActionGetETAAndNextETA_LTA" \
@@ -341,7 +345,7 @@ Every response below came back with HTTP 200 on 2026-11-13, so the status code s
 | Stale `apiVersion` | `"versionInfo":{"hasModuleVersionChanged":false,"hasApiVersionChanged":true},"data":{}` |
 | Wrong `viewName` | `"data":{}` plus `"exception":{"name":"ServerException","specificType":"System.InvalidOperationException","message":"No role validation found"}` |
 
-Not yet checked: whether a route that isn't running that day (Green at a weekend, Brown on a weekday) answers `"-"` or `""`.
+A route that isn't running that day also answers `"-"`: checked on Wednesday 2026-12-30 with every stop on Brown and Grey. So the board treats `""` as an error and shows "no data".
 
 Each action's current `apiVersion` is in the module's `<Module>.controller.js`, written as
 `"screenservices/<path>", "<apiVersion>"`. `ntu-bus --probe` prints the built-in and live values and the raw

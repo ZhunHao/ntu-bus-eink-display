@@ -46,7 +46,7 @@ impl NtuOmnibus {
     // apiVersion hashes from ENDPOINTS.md (3.7 and 3.8). When NTU redeploys and these go
     // stale, fresh ones are read from the app's live JavaScript (see find_api_version).
     const FMS: (&'static str, &'static str) =
-        ("/screenservices/CampusShuttle_MUI/ActionGetETAAndNextETA_FMS", "2vqnARteBS8UFZvhYCydcw");
+        ("/screenservices/CampusShuttle_MUI/ActionGetETAAndNextETA_FMS", "LOBXJhPb00ts7zoWLAKnmA");
     const LTA: (&'static str, &'static str) =
         ("/screenservices/CampusShuttle_MUI/ActionGetETAAndNextETA_LTA", "NBbTcPPSIJ15dc3NGRGWtA");
     // ENDPOINTS.md 3.4: a route's stops in order
@@ -163,9 +163,15 @@ impl NtuOmnibus {
         Err(format!("NTU: {path} is no longer in the app; it was renamed or removed (see ENDPOINTS.md)").into())
     }
 
+    /// NTU's answer for a campus shuttle. NTU ignores an input it doesn't know and answers as if
+    /// the stop were unknown (blank ETAs, which `parse_ntu_shuttle` turns into an error).
+    fn shuttle_raw(&mut self, stop: &str, route: &str) -> Result<Value> {
+        self.post(Self::FMS, json!({"BusStopCodeVal": stop, "RouteCode": route}))
+    }
+
     /// Campus shuttle (Red/Blue/Green/Brown/Grey) at an NTU stop name, e.g. "Hall 11 Blk 55".
     pub fn shuttle(&mut self, stop: &str, route: &str) -> Result<Vec<DateTime<FixedOffset>>> {
-        let data = self.post(Self::FMS, json!({"BusStopCode": stop, "RouteCode": route}))?;
+        let data = self.shuttle_raw(stop, route)?;
         parse_ntu_shuttle(&data, crate::now())
     }
 
@@ -206,7 +212,7 @@ fn response_data(path: &str, resp: &Value) -> Result<Value> {
 const MAX_ETA_SECONDS: i64 = 10 * 3600;
 
 /// The two ETA fields of an NTU response. They are always sent, as a number, "-" (no estimate)
-/// or "" (stop not on the route), so a missing one means NTU changed the response.
+/// or "" (request not recognised), so a missing one means NTU changed the response.
 fn ntu_etas<'a>(data: &'a Value, what: &str) -> Result<[&'a Value; 2]> {
     match (data.get("ETA"), data.get("NextETA")) {
         (Some(eta), Some(next)) => Ok([eta, next]),
@@ -217,8 +223,17 @@ fn ntu_etas<'a>(data: &'a Value, what: &str) -> Result<[&'a Value; 2]> {
 /// NTU gives shuttle ETAs in whole minutes from `now`, rounded down: "4" is 4 to 5 minutes
 /// away. The middle of that minute is used, so the board shows the same number as NTU's app
 /// until the next fetch instead of one less.
+///
+/// A route with no buses, even one not running that day, answers "-". Blank ETAs mean NTU
+/// didn't recognise the request, so they are an error rather than "no bus".
 fn parse_ntu_shuttle(data: &Value, now: DateTime<FixedOffset>) -> Result<Vec<DateTime<FixedOffset>>> {
-    Ok(ntu_etas(data, "shuttle")?
+    let etas = ntu_etas(data, "shuttle")?;
+    if etas.iter().all(|v| v.as_str() == Some("")) {
+        return Err("NTU shuttle: blank ETAs; check the row's stop and route (--stops ROUTE lists a route's stops), \
+                    or NTU renamed an input (see ENDPOINTS.md)"
+            .into());
+    }
+    Ok(etas
         .into_iter()
         .filter_map(as_int)
         .filter(|m| (0..=MAX_ETA_SECONDS / 60).contains(m))
@@ -396,7 +411,7 @@ impl Sources {
             match source {
                 Source::Shuttle { stop, route } => show(
                     format!("NTU shuttle {route} at {stop}"),
-                    self.ntu.post(NtuOmnibus::FMS, json!({"BusStopCode": stop, "RouteCode": route})).map(|d| d.to_string()),
+                    self.ntu.shuttle_raw(stop, route).map(|d| d.to_string()),
                 ),
                 Source::Public { stop, service } => {
                     show(
@@ -428,6 +443,15 @@ mod tests {
         ntu.api_versions.insert(path.into(), "stalestalestalestale00".into());
         ntu.shuttle("Hall 11 Blk 55", "Red").unwrap();
         assert_eq!(ntu.api_versions[path], NtuOmnibus::FMS.1);
+    }
+
+    /// Hits NTU's live server: cargo test -- --ignored ntu_accepts_shuttle_inputs
+    /// Blank ETAs mean NTU didn't recognise the stop; "-" would mean no bus is coming.
+    #[test]
+    #[ignore]
+    fn ntu_accepts_shuttle_inputs() {
+        let data = NtuOmnibus::new().shuttle_raw("Hall 11 Blk 55", "Red").unwrap();
+        assert_ne!(data["ETA"], "", "NTU renamed an input of {}; see ENDPOINTS.md", NtuOmnibus::FMS.0);
     }
 
     #[test]
@@ -478,8 +502,7 @@ mod tests {
         // "2" is 2 to 3 minutes away: mid-minute, so it still reads 2 just before the next fetch
         assert_eq!(parse_ntu_shuttle(&json!({"ETA": "2", "NextETA": "-"}), now()).unwrap(), vec![at("17:32:30")]);
         assert!(parse_ntu_shuttle(&json!({"ETA": "-", "NextETA": "-"}), now()).unwrap().is_empty());
-        // a stop that isn't on the route
-        assert!(parse_ntu_shuttle(&json!({"ETA": "", "NextETA": ""}), now()).unwrap().is_empty());
+        assert_eq!(parse_ntu_shuttle(&json!({"ETA": "2", "NextETA": ""}), now()).unwrap(), vec![at("17:32:30")]);
     }
 
     #[test]
@@ -488,6 +511,8 @@ mod tests {
         assert!(parse_ntu_shuttle(&json!({}), now()).is_err());
         assert!(parse_ntu_shuttle(&json!({"Eta": "2", "NextEta": "5"}), now()).is_err());
         assert!(parse_ntu_public(&json!({}), now()).is_err());
+        // blank ETAs: NTU didn't recognise the stop, route or an input's name
+        assert!(parse_ntu_shuttle(&json!({"ETA": "", "NextETA": ""}), now()).is_err());
         // numbers too large to be ETAs are dropped instead of overflowing the date
         let huge = json!({"ETA": "9223372036854775807", "NextETA": "3"});
         assert_eq!(parse_ntu_shuttle(&huge, now()).unwrap(), vec![at("17:33:30")]);
